@@ -113,6 +113,8 @@ button, select, input { font: inherit; color: inherit; letter-spacing: inherit; 
 .tsat { font-size: 11px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); }
 #satBtn[aria-pressed="true"] .tsat { color: var(--accent); }
 #netBtn[aria-pressed="false"] svg { fill: var(--muted); }
+#clearBtn .slash { display: none; }
+#clearBtn[aria-pressed="false"] .slash { display: inline; fill: #ff3b30; }
 .mapbtn[aria-busy="true"] svg { animation: pulse 1s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.35; } }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .maplibregl-ctrl-icon { filter: invert(1); } }
@@ -193,6 +195,9 @@ button, select, input { font: inherit; color: inherit; letter-spacing: inherit; 
 .od .dot.e { background: #ff3b30; border-radius: 3px; transform: rotate(45deg); width: 10px; height: 10px; }
 .od select { flex: 1; min-width: 0; border: 0; background: transparent; padding: 6px 0; outline: none; font-weight: 500; appearance: none; -webkit-appearance: none; cursor: pointer; }
 .od select option, .od select optgroup { background: var(--solid); color: var(--ink); }
+.sechead { display: flex; align-items: flex-end; justify-content: space-between; margin-right: 4px; }
+.sechead .linkbtn { margin-bottom: -4px; }
+.card.msg .linkbtn { margin-top: 6px; font-size: 0.95rem; font-weight: 600; }
 .linkbtn { border: 0; background: transparent; color: var(--accent); cursor: pointer; padding: 4px 2px; font-size: 0.86rem; font-weight: 500; white-space: nowrap; }
 .linkbtn[aria-pressed="true"] { background: var(--accent-soft); border-radius: 8px; padding: 4px 8px; }
 .swap { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border-radius: 50%; border: 0;
@@ -396,7 +401,7 @@ button, select, input { font: inherit; color: inherit; letter-spacing: inherit; 
       <p class="small rule" id="ruleNote"></p>
     </div>
 
-    <h2 class="sec">경로</h2>
+    <div class="sechead"><h2 class="sec">경로</h2><button class="linkbtn" type="button" id="clearRoute" aria-pressed="false">경로 지우기</button></div>
     <div class="cards" id="cards" aria-live="polite"></div>
 
     <h2 class="sec">고도 단면</h2>
@@ -1052,7 +1057,7 @@ const APP_DATA = {"bbox":[37.4908,126.950625,37.501799999999996,126.964374999999
     const r = st.res;
     const sN = nodeOf("start"), eN = nodeOf("end");
     const feats = [];
-    if (r && r.ok) {
+    if (r && r.ok && !st.hidden) {
       const list = r.same ? [[r.easy, "easy"]] : [[r.short, "short"], [r.easy, "easy"]];
       list.forEach(([x, role], i) => feats.push({ type: "Feature", properties: { r: role, z: i }, geometry: { type: "LineString", coordinates: x.path.map(ll) } }));
       for (const [x, role] of list) {
@@ -1071,8 +1076,23 @@ const APP_DATA = {"bbox":[37.4908,126.950625,37.501799999999996,126.964374999999
     routeData = { type: "FeatureCollection", features: feats };
     const src = map.getSource("route");
     if (src) src.setData(routeData);
+    if (st.hidden) return;
     routeMarks.push(mk(ll(sN), "pin", "<i></i><span>출발</span>"));
     routeMarks.push(mk(ll(eN), "pin end", "<i></i><span>도착</span>"));
+  }
+  // 경로 지우기와 다시 보기 (출발, 도착, 이용 수단, 막대를 바꾸면 자동으로 다시 보인다)
+  function syncClearBtns() {
+    const h = !!st.hidden;
+    $("clearRoute").textContent = h ? "경로 다시 보기" : "경로 지우기";
+    $("clearRoute").setAttribute("aria-pressed", String(h));
+    const mb = document.getElementById("clearBtn");
+    if (mb) { mb.setAttribute("aria-pressed", String(!h)); mb.title = h ? "경로 다시 보기" : "경로 지우기"; mb.setAttribute("aria-label", mb.title); }
+  }
+  function setRouteHidden(h) {
+    if (!st.res || !st.res.ok) { st.hidden = false; syncClearBtns(); return; }
+    st.hidden = h;
+    drawRoutes(false); renderCards(); renderShowSub(); syncClearBtns();
+    toast(h ? "경로 표시를 지웠어요" : "경로를 다시 보여 드려요", 1500);
   }
 
   // ---------- 지도 버튼: 확대와 나침반(기본), 돌리기와 3D, 내 위치, 경사 색 ----------
@@ -1093,6 +1113,7 @@ const APP_DATA = {"bbox":[37.4908,126.950625,37.501799999999996,126.964374999999
     rotL: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg>',
     rotR: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2l5 4-5 4V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z"/></svg>',
     loc: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10.5l7.2 2.3L12.5 20z"/></svg>',
+    route: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="6" r="2.6"/><path d="M7.6 16.2 16.2 7.6l1.4 1.4-8.6 8.6z"/><path d="M3 4.4 4.4 3 21 19.6 19.6 21z" class="slash"/></svg>',
     net: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5-10-5zM4.4 11.8 2 13l10 5 10-5-2.4-1.2L12 15.6l-7.6-3.8zm0 4L2 17l10 5 10-5-2.4-1.2L12 19.6l-7.6-3.8z"/></svg>',
   };
   // 버튼을 빨리 여러 번 눌러도 45도씩 정확히 돌도록 목표 각도를 기억한다 (움직임이 끝나면 지운다)
@@ -1123,6 +1144,9 @@ const APP_DATA = {"bbox":[37.4908,126.950625,37.501799999999996,126.964374999999
   });
   netBtn.setAttribute("aria-pressed", "true");
   toolBtns.push(netBtn);
+  const clearBtn = ctrlButton("clearBtn", "경로 지우기", ICON.route, () => setRouteHidden(!st.hidden));
+  clearBtn.setAttribute("aria-pressed", "true");
+  toolBtns.push(clearBtn);
   if (!inClaude) {
     const satBtn = ctrlButton("satBtn", "위성 사진으로 보기", '<b class="tsat">위성</b>', () => {
       satOn = !satOn;
@@ -1143,6 +1167,7 @@ const APP_DATA = {"bbox":[37.4908,126.950625,37.501799999999996,126.964374999999
 
   // ---------- 계산과 그리기 ----------
   function compute(fit) {
+    st.hidden = false;
     const p = prof();
     const sN = nodeOf("start"), eN = nodeOf("end");
     st.res = null;
@@ -1171,7 +1196,7 @@ const APP_DATA = {"bbox":[37.4908,126.950625,37.501799999999996,126.964374999999
       }
     }
     styleBase(); renderCards(); renderSummary(); renderProfile(); drawRoutes(fit); clearAI();
-    renderSnapNote(); renderShowSub();
+    renderSnapNote(); renderShowSub(); syncClearBtns();
   }
 
   function rowsFor(x, p) {
@@ -1194,6 +1219,12 @@ const APP_DATA = {"bbox":[37.4908,126.950625,37.501799999999996,126.964374999999
   }
   function renderCards() {
     const box = $("cards"), r = st.res, p = prof();
+    if (st.hidden && r && r.ok) {
+      box.innerHTML = '<div class="card msg"><div class="same">경로 표시를 지웠어요. 출발이나 도착, 이용 수단을 바꾸면 다시 찾아 보여 줘요.</div>' +
+        '<button class="linkbtn" type="button" id="showAgain">경로 다시 보기</button></div>';
+      $("showAgain").addEventListener("click", () => setRouteHidden(false));
+      return;
+    }
     if (!r || !r.ok) { box.innerHTML = '<div class="card msg"><div class="same">' + esc(r ? r.msg : "") + "</div></div>"; return; }
     const card = (cls, title, x, chips, headChip, rec) => {
       const rows = rowsFor(x, p).map((rw, i) => '<div class="row' + (rw[3] ? " alert" : "") + '"><span class="k">' + esc(rw[0]) + '</span><span class="v">' + esc(rw[1]) +
@@ -1449,7 +1480,8 @@ const APP_DATA = {"bbox":[37.4908,126.950625,37.501799999999996,126.964374999999
   function renderShowSub() {
     const r = st.res;
     let t = "패널 열기";
-    if (r && r.ok) {
+    if (r && r.ok && st.hidden) t = "경로 지움, 패널 열기";
+    else if (r && r.ok) {
       const x = r.easy, min = Math.max(1, Math.round(x.time / 60));
       t = (r.same ? "가장 덜 힘든 길" : "덜 힘든 길") + " " + fmt(min) + "분, " + fmt(x.L) + " m, 가장 가파른 곳 " + fmt(x.maxG * 100, 1) + "%";
     }
