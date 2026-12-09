@@ -206,6 +206,7 @@ button, select, input { font: inherit; color: inherit; letter-spacing: inherit; 
 .slider .top span { color: var(--accent); font-size: 0.88rem; font-weight: 600; }
 .slider input { width: 100%; accent-color: var(--accent); margin: 4px 0 0; }
 .slider .ends { display: flex; justify-content: space-between; font-size: 0.76rem; color: var(--muted); }
+.slider .rule { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--line); line-height: 1.4; }
 
 .sec { margin: 6px 4px -4px; font-size: 1.12rem; font-weight: 700; letter-spacing: -0.02em; }
 .btn { border: 0; background: var(--field); color: var(--accent); border-radius: 10px; padding: 7px 14px; cursor: pointer; white-space: nowrap; font-weight: 600; font-size: 0.9rem; }
@@ -384,8 +385,9 @@ button, select, input { font: inherit; color: inherit; letter-spacing: inherit; 
 
     <div class="group slider">
       <div class="top"><label for="k">돌아가도 괜찮은 정도</label><span id="kText">보통</span></div>
-      <input id="k" type="range" min="0.5" max="8" step="0.5" value="2">
+      <input id="k" type="range" min="0" max="8" step="0.5" value="2">
       <div class="ends"><span>거리 우선</span><span>완만함 우선</span></div>
+      <p class="small rule" id="ruleNote"></p>
     </div>
 
     <h2 class="sec">경로</h2>
@@ -418,7 +420,7 @@ button, select, input { font: inherit; color: inherit; letter-spacing: inherit; 
           <li>바퀴(휠체어, 유모차, 손수레): 일정한 속도로 밀 때 필요한 힘 F = m g (sin θ + C<sub>rr</sub> cos θ). 수동 휠체어 100 kg, 전동 휠체어 130 kg 은 C<sub>rr</sub> 0.012, 손수레와 캐리어 40 kg 은 0.02. 유모차 25 kg 과 C<sub>rr</sub> 0.02 는 가정값이에요.</li>
           <li>짐 든 보행자: Pandolf 식(1977)으로 대사율을 구해요. 체중 70 kg, 짐 15 kg, 1.2 m/s 는 가정값이고, 내리막은 평지로 계산해요.</li>
           <li>등급: 1/18 과 1/12 는 「장애인, 노인, 임산부 등의 편의증진 보장에 관한 법률」 시행규칙 별표 1, 1/8 은 서울동행맵이 휠체어 경로에서 피하는 기준이에요.</li>
-          <li>덜 힘든 길: 오르막 비용을 길이 × (1 + k × (경사 ÷ 1/12)²) 로 두고 가장 싼 길을 찾아요. 1/8 이 넘는 오르막은 바퀴 이용 수단에서 사실상 피해요. k 는 "돌아가도 괜찮은 정도" 막대예요.</li>
+          <li>덜 힘든 길: 오르막 비용을 길이 × (1 + k × (경사 ÷ 1/12)²) 로 두고 가장 싼 길을 찾아요. 1/8 이 넘는 오르막은 수동 휠체어에서 사실상 피하고(비용 50배), 전동 휠체어는 3배(1/6 이 넘으면 50배), 유모차 2배, 수레 1.5배, 도보는 따로 벌점이 없어요(전동 이하 가정값). 막대 맨 왼쪽은 이 규칙 안에서 가장 짧은 길이에요. k 는 "돌아가도 괜찮은 정도" 막대예요.</li>
           <li>가파른 내리막: 진행 방향으로 1/8 이 넘게 내려가는 구간의 길이예요. 바퀴는 속도가 붙기 쉬워 따로 알려 드려요.</li>
           <li>예상 시간은 바퀴 1.0 m/s, 보행자 1.2 m/s 로 어림한 값이에요.</li>
           <li>OpenStreetMap 보행로가 1 m 에서 26 m 차이로 이어지지 않은 곳 14군데는 가장 가까운 길과 "추정 연결"로 이었어요(보라색 점선). 실제로 지나갈 수 있는지는 현장 확인이 필요해요.</li>
@@ -439,11 +441,18 @@ const APP_DATA = {"bbox":[37.4908,126.950625,37.501799999999996,126.964374999999
   const D = APP_DATA;
   const G0 = 9.81, G_REF = 1 / 12, WIN = 90, STEEP_DOWN = 1 / 8;
   const PROFILES = {
-    manual: { label: "수동 휠체어", kind: "wheel", mass: 100, crr: 0.012, v: 1.0, massLabel: "사람과 휠체어", assumed: false },
-    power: { label: "전동 휠체어", kind: "wheel", mass: 130, crr: 0.012, v: 1.0, massLabel: "사람과 휠체어", assumed: false },
-    stroller: { label: "유모차", kind: "wheel", mass: 25, crr: 0.02, v: 1.0, massLabel: "유모차와 아이", assumed: true },
-    cart: { label: "손수레, 캐리어", kind: "wheel", mass: 40, crr: 0.02, v: 1.0, massLabel: "수레와 짐", assumed: false },
-    walker: { label: "짐 든 보행자", kind: "walk", body: 70, load: 15, v: 1.2, assumed: true },
+    // over8 / over6: 1/8(12.5%), 1/6(16.7%) 이 넘는 오르막의 비용 배수. 수동 휠체어만 법 기준대로 1/8 을 못 가는 길로 본다.
+    // 전동, 유모차, 수레, 도보의 배수는 가정값이다 (전동 휠체어 등판 능력은 기종마다 다르다)
+    manual: { label: "수동 휠체어", kind: "wheel", mass: 100, crr: 0.012, v: 1.0, massLabel: "사람과 휠체어", assumed: false, over8: 50, over6: 50,
+      rule: "수동 휠체어는 1/8(12.5%)이 넘는 오르막을 막대와 상관없이 피해요. 혼자 밀어 오르기 위험한 경사라서예요." },
+    power: { label: "전동 휠체어", kind: "wheel", mass: 130, crr: 0.012, v: 1.0, massLabel: "사람과 휠체어", assumed: false, over8: 3, over6: 50,
+      rule: "전동 휠체어는 1/8 이 넘는 오르막도 지나가되 되도록 피하고, 1/6(16.7%)이 넘으면 피해요. 기종마다 오를 수 있는 경사가 달라요(가정값)." },
+    stroller: { label: "유모차", kind: "wheel", mass: 25, crr: 0.02, v: 1.0, massLabel: "유모차와 아이", assumed: true, over8: 2, over6: 2,
+      rule: "유모차는 가파른 오르막도 갈 수 있다고 보고 힘든 만큼만 피해요. 계단은 지나가지 않아요(가정값)." },
+    cart: { label: "손수레, 캐리어", kind: "wheel", mass: 40, crr: 0.02, v: 1.0, massLabel: "수레와 짐", assumed: false, over8: 1.5, over6: 1.5,
+      rule: "수레와 캐리어는 가파른 오르막을 힘든 만큼만 피해요. 계단은 지나가지 않아요." },
+    walker: { label: "짐 든 보행자", kind: "walk", body: 70, load: 15, v: 1.2, assumed: true, over8: 1, over6: 1,
+      rule: "걸어서 가면 계단도 지나가고, 가파른 길은 힘든 만큼만 피해요." },
   };
   const $ = (id) => document.getElementById(id);
   const MIDDOT_RE = new RegExp(String.fromCharCode(183), "g");
@@ -493,7 +502,7 @@ const APP_DATA = {"bbox":[37.4908,126.950625,37.501799999999996,126.964374999999
     if (steps) return L * (1.5 + k * (Math.max(g, 0) / G_REF) ** 2);
     if (g >= 0) {
       let c = L * (1 + k * (g / G_REF) ** 2);
-      if (prof.kind === "wheel" && g > 1 / 8) c *= 50;
+      if (g > 1 / 6) c *= prof.over6; else if (g > 1 / 8) c *= prof.over8;
       return c;
     }
     return L * (1 + (Math.abs(g) > 1 / 8 ? 10 * Math.abs(g) : 0));
@@ -915,7 +924,7 @@ const APP_DATA = {"bbox":[37.4908,126.950625,37.501799999999996,126.964374999999
         const samePath = (x, y) => x.length === y.length && x.every((n, i) => n === y[i]);
         const short = summarize(ps, p, st);
         let easy = summarize(pe, p, st), autoK = null;
-        if (samePath(ps, pe)) {
+        if (samePath(ps, pe) && st.k > 1) {
           // 지금 막대 값으로는 최단 경로와 같다. 막대를 '완만함 우선' 쪽으로 올려 더 완만한 길이 실제로 있는지 찾는다
           for (const k2 of [4, 8, 16, 32]) {
             if (k2 <= st.k) continue;
@@ -965,8 +974,9 @@ const APP_DATA = {"bbox":[37.4908,126.950625,37.501799999999996,126.964374999999
     const a = r.short, e = r.easy;
     const connNote = (x) => x.conn ? '<div class="card msg"><div class="same">지도 자료가 끊긴 곳을 추정으로 이은 구간이 ' + x.conn + "곳 있어요(보라색 점선). 그곳은 현장 확인이 필요해요.</div></div>" : "";
     if (r.same) {
-      box.innerHTML = card("easy", "가장 덜 힘든 길", a, null, "", true) +
-        '<div class="card msg"><div class="same">막대를 올려 다시 찾아도, 최단 경로보다 완만하면서 길이가 1.6배를 넘지 않는 길은 없었어요. 이 구간에서는 최단 경로가 곧 가장 덜 힘든 길이에요.</div></div>' + connNote(a);
+      box.innerHTML = card("easy", st.k > 1 ? "가장 덜 힘든 길" : "가장 짧은 길", a, null, "", st.k > 1) +
+        '<div class="card msg"><div class="same">' + (st.k > 1 ? "막대를 올려 다시 찾아도, 최단 경로보다 완만하면서 길이가 1.6배를 넘지 않는 길은 없었어요. 이 구간에서는 최단 경로가 곧 가장 덜 힘든 길이에요."
+          : "막대가 거리 쪽이라 가장 짧은 길을 그대로 보여 줘요. 막대를 오른쪽으로 옮기면 덜 가파른 길을 찾아요.") + '</div></div>' + connNote(a);
       return;
     }
     const pctF = p.kind === "wheel" ? (e.Fmax - a.Fmax) : (e.Pmax - a.Pmax);
@@ -985,7 +995,7 @@ const APP_DATA = {"bbox":[37.4908,126.950625,37.501799999999996,126.964374999999
     const flat = (x) => x.maxG < 0.01;
     const downNote = (x) => x.downSteep >= 1 ? " 다만 1/8 이 넘는 내리막이 " + fmt(x.downSteep) + " m 있어 속도를 조절해야 해요." : "";
     if (r.same) {
-      const head = nameOf("start") + "에서 " + nameOf("end") + "까지는 최단 경로가 가장 덜 힘든 길이에요. 거리는 " + fmt(e.L) + " m, 약 " +
+      const head = nameOf("start") + "에서 " + nameOf("end") + (st.k > 1 ? "까지는 최단 경로가 가장 덜 힘든 길이에요. 거리는 " : "까지 가장 짧은 길로 안내해요. 거리는 ") + fmt(e.L) + " m, 약 " +
         fmt(Math.max(1, Math.round(e.time / 60))) + "분이에요.";
       if (flat(e)) return head + " 오르막이 거의 없는 길이에요." + downNote(e);
       return head + " 가장 가파른 곳은 출발에서 약 " + fmt(e.steepAt) + " m 지점의 " + fmt(e.maxG * 100, 1) +
@@ -1076,6 +1086,7 @@ const APP_DATA = {"bbox":[37.4908,126.950625,37.501799999999996,126.964374999999
     if (p.kind === "wheel") { $("massLabel").textContent = p.massLabel; $("mass").value = st.mass; }
     else { $("body").value = st.body; $("load").value = st.load; }
     $("profile").value = st.profile;
+    $("ruleNote").textContent = p.rule;
     syncSeg();
   }
   document.querySelectorAll("#seg button").forEach((bt) => bt.addEventListener("click", () => {
@@ -1112,7 +1123,7 @@ const APP_DATA = {"bbox":[37.4908,126.950625,37.501799999999996,126.964374999999
     [st.custom.start, st.custom.end] = [st.custom.end, st.custom.start];
     syncSelects(); compute(false);
   });
-  function kWord(k) { return k <= 1 ? "거리를 더 중시" : k <= 2.5 ? "보통" : k <= 5 ? "완만함을 더 중시" : "완만함을 크게 중시"; }
+  function kWord(k) { return k <= 0 ? "가장 짧은 길" : k <= 1 ? "거리를 더 중시" : k <= 2.5 ? "보통" : k <= 5 ? "완만함을 더 중시" : "완만함을 크게 중시"; }
   $("k").addEventListener("input", () => { st.k = Number($("k").value); $("kText").textContent = kWord(st.k); });
   $("k").addEventListener("change", () => compute(true));
   function syncSelects() {
