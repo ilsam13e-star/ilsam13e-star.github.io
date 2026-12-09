@@ -291,6 +291,10 @@ button, select, input { font: inherit; color: inherit; letter-spacing: inherit; 
 .pop .t { padding: 9px 16px 2px; font-size: 0.76rem; color: var(--muted); }
 
 /* 좁은 화면: 아래 시트 */
+/* 휴대폰: 손가락으로 확대, 회전하니 확대와 돌리기 버튼은 숨겨 버튼 줄을 짧게 (위성 버튼이 아래 패널에 가려지던 문제, 12/10) */
+@media (max-width: 760px) {
+  .maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out, #rotL, #rotR { display: none !important; }
+}
 @media (max-width: 760px) {
   .sheet { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 56vh; max-height: 56dvh; border-radius: 22px 22px 0 0;
     padding: 6px 14px calc(18px + env(safe-area-inset-bottom, 0px)); transition: max-height 0.25s ease, transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.25s ease; }
@@ -1108,6 +1112,7 @@ const APP_DATA = {"bbox":[37.4908,126.950625,37.501799999999996,126.964374999999
     tiltBtn,
   ]), "top-right");
   const toolBtns = [];
+  let satBtnRef = null;
   if (navigator.geolocation && !inClaude) toolBtns.push(ctrlButton("locate", "내 위치에서 출발", ICON.loc, () => locate()));
   const netBtn = ctrlButton("netBtn", "경사 색 끄기", ICON.net, () => {
     netOn = !netOn;
@@ -1127,9 +1132,11 @@ const APP_DATA = {"bbox":[37.4908,126.950625,37.501799999999996,126.964374999999
       toast(satOn ? "위성 사진으로 바꿨어요" : "일반 지도로 바꿨어요", 1500);
     });
     satBtn.setAttribute("aria-pressed", "false");
-    toolBtns.push(satBtn);
+    satBtnRef = satBtn;
   }
   map.addControl(new Group(toolBtns), "top-right");
+  // 위성 버튼은 3D 버튼 바로 밑 (위쪽 묶음에 둬야 휴대폰에서도 패널에 안 가려진다)
+  if (satBtnRef) tiltBtn.after(satBtnRef);
   // 처음 돌렸을 때 한 번만 쓰는 법을 알려 준다
   let rotHint = false;
   map.on("rotatestart", () => { if (!rotHint) { rotHint = true; toast("나침반을 누르면 다시 북쪽이 위로 와요", 2600); } });
